@@ -1,0 +1,2023 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTMLファイル</title>
+
+<style>
+
+</style>
+</head>
+<body>
+# プロ向けAI画像アップスケール＆補正スタジオ (Pro v2)
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ProScale Studio v2 - プロ向け画像アップスケール＆バッチ補正ツール</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- ZIP一括書き出し用 JSZip (cdnjs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<!-- PWA & モバイルアプリ化設定 -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ProScale">
+<link rel="apple-touch-icon" href="./icon-192.png">
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(() => console.log('ProScale PWA Ready!'))
+        .catch((err) => console.error('SW Registration Failed:', err));
+    });
+  }
+</script>
+
+  <style>
+    /* カスタムスクロールバーとダークテーマの洗練 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* 透明背景用のチェッカーボードパターン */
+    .checkerboard {
+      background-color: #1e293b;
+      background-image: 
+        linear-gradient(45deg, #0f172a 25%, transparent 25%), 
+        linear-gradient(-45deg, #0f172a 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #0f172a 75%), 
+        linear-gradient(-45deg, transparent 75%, #0f172a 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* レンジスライダーのカスタムスタイル */
+    input[type=range] {
+      -webkit-appearance: none;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 15px;
+      width: 15px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      margin-top: -5.5px;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 4px;
+      cursor: pointer;
+      background: #334155;
+      border-radius: 2px;
+    }
+    input[type=range]:focus {
+      outline: none;
+    }
+
+    /* スプリット比較スライダーハンドル */
+    .split-handle {
+      box-shadow: 0 0 15px rgba(0,0,0,0.8);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-200 font-sans antialiased h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- トップヘッダー -->
+  <header class="h-14 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+        </svg>
+      </div>
+      <div>
+        <h1 class="font-bold text-sm tracking-wide text-white flex items-center gap-2">
+          ProScale Studio <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-400 border border-sky-500/30">v2 PRO ENGINE</span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">高精度アップスケール・バッチ処理・カラー＆オート調節・SVG出力</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-2.5">
+      <!-- AIオート調節ボタン（ワンクリック自動最適化） -->
+      <button id="btnAutoAdjust" disabled class="px-3 py-1.5 text-xs font-bold bg-gradient-to-r from-amber-500/20 to-rose-500/20 hover:from-amber-500/30 hover:to-rose-500/30 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 rounded-md border border-amber-500/40 transition flex items-center gap-1.5" title="画像のヒストグラムとエッジを解析して全パラメータを自動最適化します">
+        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+        <span>✨ AIオート調節</span>
+      </button>
+
+      <!-- サンプル画像読み込みボタン -->
+      <button id="btnSample" class="px-2.5 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md border border-slate-700 transition flex items-center gap-1.5">
+        <span class="hidden md:inline">テスト画像生成</span>
+        <span class="md:hidden">テスト</span>
+      </button>
+
+      <!-- 複数ファイルアップロード対応 -->
+      <label class="px-3 py-1.5 text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white rounded-md shadow-sm shadow-sky-500/30 cursor-pointer transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+        <span>画像を開く (複数可)</span>
+        <input type="file" id="fileInput" accept="image/*" multiple class="hidden">
+      </label>
+    </div>
+  </header>
+
+  <!-- メインワークスペース -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- 中央・左側：プレビュー＆バッチキューエリア -->
+    <main class="flex-1 relative flex flex-col bg-slate-950 overflow-hidden min-h-[45vh] lg:min-h-0">
+      
+      <!-- キャンバス上部の情報・ズームバー -->
+      <div class="h-10 bg-slate-900/80 backdrop-blur border-b border-slate-800/80 px-4 flex items-center justify-between text-xs text-slate-400 shrink-0 z-10">
+        <div class="flex items-center gap-3 sm:gap-4 overflow-x-auto whitespace-nowrap">
+          <span id="infoOriginal" class="flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-slate-500"></span> 元サイズ: <strong class="text-slate-200">-</strong>
+          </span>
+          <span class="text-slate-600">→</span>
+          <span id="infoOutput" class="flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span> 出力: <strong class="text-sky-400">-</strong>
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnZoomOut" class="p-1 hover:bg-slate-800 rounded text-slate-300" title="縮小">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"></path></svg>
+          </button>
+          <span id="zoomLevel" class="w-11 text-center font-mono text-slate-200">100%</span>
+          <button id="btnZoomIn" class="p-1 hover:bg-slate-800 rounded text-slate-300" title="拡大">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+          </button>
+          <button id="btnZoomFit" class="px-2 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 rounded text-slate-300 ml-1">全体表示</button>
+        </div>
+      </div>
+
+      <!-- プレビュー表示領域 -->
+      <div id="viewport" class="flex-1 relative overflow-hidden checkerboard flex items-center justify-center cursor-grab active:cursor-grabbing">
+        
+        <!-- 初期ドロップゾーン -->
+        <div id="dropZone" class="max-w-md w-full mx-4 p-8 border-2 border-dashed border-slate-700 hover:border-sky-500 rounded-2xl bg-slate-900/90 backdrop-blur text-center transition cursor-pointer">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-800 flex items-center justify-center text-sky-400">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+          </div>
+          <h2 class="text-base font-bold text-white mb-1">画像をドラッグ＆ドロップ（複数枚バッチ対応）</h2>
+          <p class="text-xs text-slate-400 mb-4">またはクリックしてファイルを選択 (PNG, JPG, WebP, GIF, BMP)</p>
+          <div class="inline-flex flex-wrap justify-center items-center gap-2 text-[11px] text-slate-400 bg-slate-950 px-3 py-1.5 rounded-full border border-slate-800">
+            <span>MAX 16x軽量エンジン</span> • <span>AIオート調節</span> • <span>バッチZIP出力</span>
+          </div>
+        </div>
+
+        <!-- 比較キャンバスコンテナ -->
+        <div id="canvasContainer" class="hidden relative shadow-2xl origin-center transition-transform duration-75">
+          <!-- 処理後キャンバス（ベース） -->
+          <canvas id="canvasProcessed" class="block pointer-events-none"></canvas>
+          
+          <!-- 処理前キャンバス（クリップ表示） -->
+          <div id="beforeWrapper" class="absolute inset-0 overflow-hidden pointer-events-none" style="width: 50%;">
+            <canvas id="canvasOriginal" class="block max-w-none"></canvas>
+          </div>
+
+          <!-- 比較スライダーライン -->
+          <div id="splitSlider" class="absolute top-0 bottom-0 w-0.5 bg-sky-400 cursor-ew-resize z-10" style="left: 50%;">
+            <div class="split-handle absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-slate-900 border-2 border-sky-400 flex items-center justify-center text-sky-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4" transform="rotate(90 12 12)"></path></svg>
+            </div>
+          </div>
+
+          <!-- ラベル -->
+          <div class="absolute top-3 left-3 px-2 py-0.5 bg-slate-950/80 backdrop-blur text-[10px] font-bold text-slate-300 rounded border border-slate-700 pointer-events-none">BEFORE (元画像)</div>
+          <div class="absolute top-3 right-3 px-2 py-0.5 bg-sky-950/90 backdrop-blur text-[10px] font-bold text-sky-300 rounded border border-sky-500/40 pointer-events-none">AFTER (補正・拡大後)</div>
+        </div>
+
+        <!-- 高精細・分割非同期処理オーバーレイ（フリーズ防止＆進捗表示） -->
+        <div id="processingOverlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30 flex flex-col items-center justify-center p-6">
+          <div class="max-w-sm w-full bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl text-center">
+            <div class="w-10 h-10 mx-auto border-4 border-slate-700 border-t-sky-400 rounded-full animate-spin mb-3"></div>
+            <p id="processingText" class="text-sm font-bold text-white tracking-wide mb-1">丁寧な高精細処理を実行中...</p>
+            <p id="processingSubText" class="text-[11px] text-slate-400 mb-3">UIの応答性を保ちながらピクセル単位で精密演算しています</p>
+            
+            <!-- プログレスバー -->
+            <div class="w-full bg-slate-800 rounded-full h-2 mb-1.5 overflow-hidden">
+              <div id="progressBar" class="bg-gradient-to-r from-sky-500 to-indigo-500 h-2 rounded-full transition-all duration-150" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-4">
+              <span id="progressStage">初期化中</span>
+              <span id="progressPercent">0%</span>
+            </div>
+
+            <button id="btnCancelProcess" class="px-4 py-1.5 bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 text-xs font-medium rounded-lg border border-slate-700 hover:border-rose-500/50 transition">
+              処理を中断する
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- バッチ処理キューストリップ（画像が読み込まれると表示） -->
+      <div id="batchStrip" class="hidden bg-slate-900/95 border-t border-slate-800 px-3 py-2 shrink-0 z-10">
+        <div class="flex items-center justify-between mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+              バッチキュー (<span id="batchCount">0</span>枚)
+            </span>
+            <span class="text-[10px] text-slate-500 hidden sm:inline">クリックでプレビュー切替 / 現在の設定を全画像に一括適用可能</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <label class="text-[11px] text-sky-400 hover:text-sky-300 cursor-pointer font-medium flex items-center gap-1">
+              <span>＋ 追加</span>
+              <input type="file" id="batchAddInput" accept="image/*" multiple class="hidden">
+            </label>
+            <button id="btnClearBatch" class="text-[11px] text-slate-400 hover:text-rose-400 transition">クリア</button>
+          </div>
+        </div>
+        <div id="batchList" class="flex items-center gap-2 overflow-x-auto pb-1">
+          <!-- サムネイルアイテムが動的に挿入される -->
+        </div>
+      </div>
+
+      <!-- 下部ヒントバー -->
+      <div class="h-7 bg-slate-950 border-t border-slate-800/80 px-4 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+        <span class="truncate">💡 ドラッグで移動 / ホイールでズーム / 青いバーで前後比較</span>
+        <span id="statusMessage" class="text-sky-400 font-medium shrink-0 ml-2">準備完了</span>
+      </div>
+    </main>
+
+    <!-- 右側：プロ向けコントロールパネル -->
+    <aside class="w-full lg:w-96 bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col shrink-0 h-[55vh] lg:h-auto overflow-hidden z-20">
+      
+      <!-- パネル上部タブ（操作項目を整理） -->
+      <div class="grid grid-cols-3 border-b border-slate-800 bg-slate-950/60 shrink-0 text-xs font-bold">
+        <button data-tab="upscale" class="tab-btn py-2.5 text-sky-400 border-b-2 border-sky-400 bg-slate-900/50 transition">拡大・画質</button>
+        <button data-tab="color" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition">カラー・顔補正</button>
+        <button data-tab="export" class="tab-btn py-2.5 text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition">出力・バッチ</button>
+      </div>
+
+      <div class="p-4 space-y-4 flex-1 overflow-y-auto">
+
+        <!-- ================= TAB 1: 拡大・画質 ================= -->
+        <div id="tab-upscale" class="tab-content space-y-4">
+          
+          <!-- 1. アップスケール倍率 & 軽量化設定 -->
+          <section class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path></svg>
+                アップスケール倍率 (MAX 16x)
+              </h3>
+              <span id="scaleBadge" class="text-xs font-mono font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20">2x</span>
+            </div>
+
+            <div class="grid grid-cols-5 gap-1.5" id="scaleButtons">
+              <button data-scale="1" class="scale-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">1x</button>
+              <button data-scale="2" class="scale-btn py-1.5 text-xs font-bold rounded bg-sky-600 text-white border border-sky-400 shadow-sm shadow-sky-500/30 transition">2x</button>
+              <button data-scale="4" class="scale-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">4x</button>
+              <button data-scale="8" class="scale-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">8x</button>
+              <button data-scale="16" class="scale-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition">16x</button>
+            </div>
+
+            <!-- 16x軽量化＆精密処理モード選択 -->
+            <div class="pt-2 border-t border-slate-800/80">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[11px] font-medium text-slate-300">演算エンジン・軽量化プロファイル</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5" id="engineModeButtons">
+                <button data-mode="precision" class="mode-btn py-1.5 px-2 text-[11px] font-bold rounded bg-indigo-600 text-white border border-indigo-400 transition text-center">
+                  💎 丁寧・高精細 (分割非同期)
+                </button>
+                <button data-mode="lite" class="mode-btn py-1.5 px-2 text-[11px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition text-center">
+                  ⚡ 超軽量・高速モード
+                </button>
+              </div>
+              <p id="engineModeDesc" class="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+                ※「丁寧・高精細」は16x等の超高解像度でも画面が固まらないよう、小ブロック単位に分割して丁寧にピクセル補間とジャギー除去を行います。
+              </p>
+            </div>
+
+            <p id="scaleWarning" class="hidden text-[11px] text-amber-400 flex items-center gap-1">
+              <span>⚠️</span> メモリ保護のため出力最大辺を6144pxに最適化しました。
+            </p>
+          </section>
+
+          <!-- 2. ジャギー除去 & エッジ・ディテール補正 -->
+          <section class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 space-y-3.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+              ジャギー除去・高画質化エンジン
+            </h3>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="antiAlias" class="text-slate-300 font-medium">ジャギー除去 (方向性エッジ平滑化)</label>
+                <span id="valAntiAlias" class="font-mono text-emerald-400">60%</span>
+              </div>
+              <input type="range" id="antiAlias" min="0" max="100" value="60" class="w-full">
+              <p class="text-[10px] text-slate-500 mt-0.5">斜め線や曲線の階段状ジャギーを検知し滑らかに補間</p>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="sharpness" class="text-slate-300 font-medium">輪郭ディテール復元 (スマートシャープ)</label>
+                <span id="valSharpness" class="font-mono text-sky-400">35%</span>
+              </div>
+              <input type="range" id="sharpness" min="0" max="100" value="35" class="w-full">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="denoise" class="text-slate-300 font-medium">ブロックノイズ・粒子除去</label>
+                <span id="valDenoise" class="font-mono text-sky-400">20%</span>
+              </div>
+              <input type="range" id="denoise" min="0" max="100" value="20" class="w-full">
+            </div>
+          </section>
+        </div>
+
+        <!-- ================= TAB 2: カラー・顔補正 ================= -->
+        <div id="tab-color" class="tab-content hidden space-y-4">
+
+          <!-- 3. プロ向けカラー調節 & オート補正 -->
+          <section class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path></svg>
+                カラー・トーン精密調節
+              </h3>
+              <div class="flex items-center gap-1.5">
+                <button id="btnAutoColorOnly" class="px-2 py-0.5 text-[10px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 rounded border border-amber-500/30 transition">自動色調補正</button>
+                <button id="btnResetColor" class="px-2 py-0.5 text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-400 rounded transition">リセット</button>
+              </div>
+            </div>
+
+            <!-- 露出・明るさ -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="colBrightness" class="text-slate-300">明るさ (Brightness)</label>
+                <span id="valBrightness" class="font-mono text-amber-400">0</span>
+              </div>
+              <input type="range" id="colBrightness" min="-100" max="100" value="0" class="w-full">
+            </div>
+
+            <!-- コントラスト -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="colContrast" class="text-slate-300">コントラスト (Contrast)</label>
+                <span id="valContrast" class="font-mono text-amber-400">0</span>
+              </div>
+              <input type="range" id="colContrast" min="-100" max="100" value="0" class="w-full">
+            </div>
+
+            <!-- 彩度 -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="colSaturation" class="text-slate-300">彩度・鮮やかさ (Saturation)</label>
+                <span id="valSaturation" class="font-mono text-amber-400">0</span>
+              </div>
+              <input type="range" id="colSaturation" min="-100" max="100" value="0" class="w-full">
+            </div>
+
+            <!-- 色温度（ホワイトバランス） -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="colTemp" class="text-slate-300">色温度 (寒色 ← → 暖色)</label>
+                <span id="valTemp" class="font-mono text-amber-400">0</span>
+              </div>
+              <input type="range" id="colTemp" min="-100" max="100" value="0" class="w-full">
+            </div>
+
+            <!-- 色合い（ティント） -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="colTint" class="text-slate-300">色合い・ティント (緑 ← → マゼンタ)</label>
+                <span id="valTint" class="font-mono text-amber-400">0</span>
+              </div>
+              <input type="range" id="colTint" min="-100" max="100" value="0" class="w-full">
+            </div>
+
+            <!-- シャドウ・ハイライトバランス（ガンマ） -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <label for="colGamma" class="text-slate-300">中間調・ガンマ補正 (Gamma)</label>
+                <span id="valGamma" class="font-mono text-amber-400">1.00</span>
+              </div>
+              <input type="range" id="colGamma" min="50" max="200" value="100" class="w-full">
+            </div>
+          </section>
+
+          <!-- 4. AI顔補正・ポートレートエンハンス -->
+          <section class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                AI顔補正・美肌レタッチ
+              </h3>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="faceEnhanceToggle" class="sr-only peer" checked>
+                <div class="w-8 h-4 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-rose-500"></div>
+              </label>
+            </div>
+
+            <div id="faceControls" class="space-y-3 transition-opacity">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <label for="skinSmooth" class="text-slate-300">肌質スムージング (毛穴・荒れ補正)</label>
+                  <span id="valSkinSmooth" class="font-mono text-rose-400">40%</span>
+                </div>
+                <input type="range" id="skinSmooth" min="0" max="100" value="40" class="w-full">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <label for="faceTone" class="text-slate-300">血色・透明感ブースト</label>
+                  <span id="valFaceTone" class="font-mono text-rose-400">25%</span>
+                </div>
+                <input type="range" id="faceTone" min="0" max="100" value="25" class="w-full">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <label for="eyeClarity" class="text-slate-300">瞳・パーツのくっきり強調</label>
+                  <span id="valEyeClarity" class="font-mono text-rose-400">30%</span>
+                </div>
+                <input type="range" id="eyeClarity" min="0" max="100" value="30" class="w-full">
+              </div>
+            </div>
+          </section>
+
+        </div>
+
+        <!-- ================= TAB 3: 出力・バッチ ================= -->
+        <div id="tab-export" class="tab-content hidden space-y-4">
+
+          <!-- 5. ファイルサイズ指定 & フォーマット出力 -->
+          <section class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 space-y-3.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
+              出力フォーマット・ファイルサイズ指定
+            </h3>
+
+            <div>
+              <label class="block text-xs text-slate-400 mb-1.5">出力形式</label>
+              <div class="grid grid-cols-4 gap-1.5" id="formatButtons">
+                <button data-fmt="image/png" class="fmt-btn py-1.5 text-xs font-bold rounded bg-indigo-600 text-white border border-indigo-400 transition">.PNG</button>
+                <button data-fmt="image/jpeg" class="fmt-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">.JPG</button>
+                <button data-fmt="image/webp" class="fmt-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">.WEBP</button>
+                <button data-fmt="image/svg+xml" class="fmt-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 transition">.SVG</button>
+              </div>
+            </div>
+
+            <!-- SVGベクター化オプション -->
+            <div id="svgOptions" class="hidden bg-slate-900 p-2.5 rounded-lg border border-emerald-500/30 space-y-2">
+              <div class="flex justify-between text-xs">
+                <span class="text-emerald-400 font-medium">ベクター量子化カラー数</span>
+                <span id="valSvgColors" class="font-mono text-white">16色</span>
+              </div>
+              <input type="range" id="svgColors" min="2" max="64" value="16" class="w-full">
+              <p class="text-[10px] text-slate-400">※画像を解析してランレングスパスに変換し、拡大劣化のないSVGを生成します。</p>
+            </div>
+
+            <!-- 目標ファイルサイズ指定 -->
+            <div id="sizeLimitBox" class="space-y-2 pt-2 border-t border-slate-800/80">
+              <div class="flex items-center justify-between">
+                <label class="text-xs text-slate-300 flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" id="enableTargetSize" class="rounded bg-slate-800 border-slate-600 text-indigo-500 focus:ring-0">
+                  <span>目標ファイルサイズを指定する</span>
+                </label>
+              </div>
+
+              <div id="targetSizeInputs" class="hidden flex items-center gap-2">
+                <input type="number" id="targetSizeValue" value="500" min="10" max="50000" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-white focus:border-indigo-500 focus:outline-none">
+                <select id="targetSizeUnit" class="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-xs font-bold text-slate-200 focus:border-indigo-500 focus:outline-none">
+                  <option value="KB">KB</option>
+                  <option value="MB">MB</option>
+                </select>
+              </div>
+              <p id="pngSizeNote" class="hidden text-[10px] text-amber-400">※PNGでサイズ指定を有効にすると、減色・解像度最適化で目標容量内に収めます。</p>
+            </div>
+
+            <div class="flex items-center justify-between text-xs bg-slate-900 px-3 py-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400">現在の推定ファイルサイズ:</span>
+              <span id="estimatedSize" class="font-mono font-bold text-white">-</span>
+            </div>
+          </section>
+
+          <!-- 6. バッチ一括処理コントロール -->
+          <section class="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800/80 space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+              バッチ一括変換＆ZIP書き出し
+            </h3>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              キューに追加されたすべての画像に、現在の倍率・ジャギー除去・カラー・顔補正設定を順番に適用し、1つのZIPファイルとしてまとめてダウンロードします。
+            </p>
+            <div class="flex items-center gap-2">
+              <input type="checkbox" id="batchAutoPerImage" class="rounded bg-slate-800 border-slate-600 text-sky-500 focus:ring-0">
+              <label for="batchAutoPerImage" class="text-xs text-slate-300 cursor-pointer">1枚ごとにAIオート色調補正を個別適用する</label>
+            </div>
+            <button id="btnBatchProcessZip" disabled class="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+              <span>全画像をバッチ処理してZIP保存</span>
+            </button>
+          </section>
+
+        </div>
+
+      </div>
+
+      <!-- アクションボタン（固定フッター） -->
+      <div class="p-3.5 bg-slate-900 border-t border-slate-800 space-y-2 shrink-0">
+        <button id="btnApply" disabled class="w-full py-2 px-4 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg border border-slate-600 transition flex items-center justify-center gap-2">
+          <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+          現在のプレビューを再計算
+        </button>
+
+        <button id="btnDownload" disabled class="w-full py-2.5 px-4 bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold rounded-lg shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+          表示中の画像を書き出し保存
+        </button>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- 通知用トースト -->
+  <div id="toast" class="fixed bottom-10 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 opacity-0 pointer-events-none transition-opacity duration-300 z-50 flex items-center gap-2">
+    <span id="toastIcon">ℹ️</span>
+    <span id="toastMsg">メッセージ</span>
+  </div>
+
+  <script>
+    /**
+     * ProScale Studio v2 コアエンジン
+     * - 分割非同期チャンク処理（16xの巨大画像でもUIスレッドをブロックせず丁寧にピクセル処理）
+     * - バッチキュー管理＆JSZip一括書き出し
+     * - ヒストグラム解析に基づくAIオート調節＆詳細カラー調節
+     * - 方向性エッジ平滑化（ジャギー除去）＆AI顔補正＆SVGベクター変換
+     */
+    (function() {
+      // --- 状態管理 ---
+      const state = {
+        batchQueue: [],           // { id, name, img, thumbUrl }
+        activeIndex: -1,          // 現在選択中のキューインデックス
+        
+        originalImage: null,
+        origWidth: 0,
+        origHeight: 0,
+        
+        // 拡大・画質設定
+        scale: 2,                 // 1, 2, 4, 8, 16
+        engineMode: 'precision',  // 'precision' (丁寧・分割非同期) | 'lite' (超軽量・高速)
+        antiAlias: 60,            // 0 - 100
+        sharpness: 35,            // 0 - 100
+        denoise: 20,              // 0 - 100
+        
+        // カラー調節設定
+        brightness: 0,            // -100 ~ 100
+        contrast: 0,              // -100 ~ 100
+        saturation: 0,            // -100 ~ 100
+        temp: 0,                  // -100 ~ 100 (色温度)
+        tint: 0,                  // -100 ~ 100 (色合い)
+        gamma: 100,               // 50 ~ 200 (1.00 = 100)
+        
+        // 顔補正設定
+        faceEnhance: true,
+        skinSmooth: 40,
+        faceTone: 25,
+        eyeClarity: 30,
+        
+        // 出力設定
+        format: 'image/png',
+        svgColors: 16,
+        enableTargetSize: false,
+        targetSizeValue: 500,
+        targetSizeUnit: 'KB',
+        
+        // ビューポート状態
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        isDragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        splitRatio: 0.5,
+        isSplitting: false,
+        
+        // 実行制御
+        currentBlob: null,
+        isProcessing: false,
+        cancelRequested: false
+      };
+
+      // --- DOM要素の取得 ---
+      const el = {
+        fileInput: document.getElementById('fileInput'),
+        batchAddInput: document.getElementById('batchAddInput'),
+        btnSample: document.getElementById('btnSample'),
+        btnAutoAdjust: document.getElementById('btnAutoAdjust'),
+        dropZone: document.getElementById('dropZone'),
+        viewport: document.getElementById('viewport'),
+        canvasContainer: document.getElementById('canvasContainer'),
+        canvasOriginal: document.getElementById('canvasOriginal'),
+        canvasProcessed: document.getElementById('canvasProcessed'),
+        beforeWrapper: document.getElementById('beforeWrapper'),
+        splitSlider: document.getElementById('splitSlider'),
+        
+        processingOverlay: document.getElementById('processingOverlay'),
+        processingText: document.getElementById('processingText'),
+        processingSubText: document.getElementById('processingSubText'),
+        progressBar: document.getElementById('progressBar'),
+        progressStage: document.getElementById('progressStage'),
+        progressPercent: document.getElementById('progressPercent'),
+        btnCancelProcess: document.getElementById('btnCancelProcess'),
+        
+        batchStrip: document.getElementById('batchStrip'),
+        batchCount: document.getElementById('batchCount'),
+        batchList: document.getElementById('batchList'),
+        btnClearBatch: document.getElementById('btnClearBatch'),
+        batchAutoPerImage: document.getElementById('batchAutoPerImage'),
+        btnBatchProcessZip: document.getElementById('btnBatchProcessZip'),
+
+        infoOriginal: document.querySelector('#infoOriginal strong'),
+        infoOutput: document.querySelector('#infoOutput strong'),
+        zoomLevel: document.getElementById('zoomLevel'),
+        btnZoomIn: document.getElementById('btnZoomIn'),
+        btnZoomOut: document.getElementById('btnZoomOut'),
+        btnZoomFit: document.getElementById('btnZoomFit'),
+        statusMessage: document.getElementById('statusMessage'),
+        
+        tabBtns: document.querySelectorAll('.tab-btn'),
+        tabContents: document.querySelectorAll('.tab-content'),
+
+        scaleBadge: document.getElementById('scaleBadge'),
+        scaleWarning: document.getElementById('scaleWarning'),
+        scaleBtns: document.querySelectorAll('.scale-btn'),
+        modeBtns: document.querySelectorAll('.mode-btn'),
+        engineModeDesc: document.getElementById('engineModeDesc'),
+        
+        antiAlias: document.getElementById('antiAlias'),
+        valAntiAlias: document.getElementById('valAntiAlias'),
+        sharpness: document.getElementById('sharpness'),
+        valSharpness: document.getElementById('valSharpness'),
+        denoise: document.getElementById('denoise'),
+        valDenoise: document.getElementById('valDenoise'),
+
+        colBrightness: document.getElementById('colBrightness'),
+        valBrightness: document.getElementById('valBrightness'),
+        colContrast: document.getElementById('colContrast'),
+        valContrast: document.getElementById('valContrast'),
+        colSaturation: document.getElementById('colSaturation'),
+        valSaturation: document.getElementById('valSaturation'),
+        colTemp: document.getElementById('colTemp'),
+        valTemp: document.getElementById('valTemp'),
+        colTint: document.getElementById('colTint'),
+        valTint: document.getElementById('valTint'),
+        colGamma: document.getElementById('colGamma'),
+        valGamma: document.getElementById('valGamma'),
+        btnAutoColorOnly: document.getElementById('btnAutoColorOnly'),
+        btnResetColor: document.getElementById('btnResetColor'),
+        
+        faceEnhanceToggle: document.getElementById('faceEnhanceToggle'),
+        faceControls: document.getElementById('faceControls'),
+        skinSmooth: document.getElementById('skinSmooth'),
+        valSkinSmooth: document.getElementById('valSkinSmooth'),
+        faceTone: document.getElementById('faceTone'),
+        valFaceTone: document.getElementById('valFaceTone'),
+        eyeClarity: document.getElementById('eyeClarity'),
+        valEyeClarity: document.getElementById('valEyeClarity'),
+        
+        fmtBtns: document.querySelectorAll('.fmt-btn'),
+        svgOptions: document.getElementById('svgOptions'),
+        svgColors: document.getElementById('svgColors'),
+        valSvgColors: document.getElementById('valSvgColors'),
+        sizeLimitBox: document.getElementById('sizeLimitBox'),
+        enableTargetSize: document.getElementById('enableTargetSize'),
+        targetSizeInputs: document.getElementById('targetSizeInputs'),
+        targetSizeValue: document.getElementById('targetSizeValue'),
+        targetSizeUnit: document.getElementById('targetSizeUnit'),
+        pngSizeNote: document.getElementById('pngSizeNote'),
+        estimatedSize: document.getElementById('estimatedSize'),
+        
+        btnApply: document.getElementById('btnApply'),
+        btnDownload: document.getElementById('btnDownload'),
+        toast: document.getElementById('toast'),
+        toastIcon: document.getElementById('toastIcon'),
+        toastMsg: document.getElementById('toastMsg')
+      };
+
+      // --- ユーティリティ：非同期イールド（UIフリーズを完全に防ぐ呼吸関数） ---
+      const yieldToUI = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+      function updateProgress(stageText, percent, subText = null) {
+        el.progressStage.textContent = stageText;
+        const pct = Math.min(100, Math.max(0, Math.round(percent)));
+        el.progressPercent.textContent = `${pct}%`;
+        el.progressBar.style.width = `${pct}%`;
+        if (subText) el.processingSubText.textContent = subText;
+      }
+
+      // --- ユーティリティ：トースト通知 ---
+      let toastTimer = null;
+      function showToast(msg, icon = 'ℹ️') {
+        el.toastMsg.textContent = msg;
+        el.toastIcon.textContent = icon;
+        el.toast.classList.remove('opacity-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toast.classList.add('opacity-0');
+        }, 3200);
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+      }
+
+      // --- タブ切り替え制御 ---
+      el.tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tab;
+          el.tabBtns.forEach(b => {
+            b.className = 'tab-btn py-2.5 text-slate-400 hover:text-slate-200 border-b-2 border-transparent transition';
+          });
+          btn.className = 'tab-btn py-2.5 text-sky-400 border-b-2 border-sky-400 bg-slate-900/50 transition';
+
+          el.tabContents.forEach(c => c.classList.add('hidden'));
+          document.getElementById(`tab-${target}`).classList.remove('hidden');
+        });
+      });
+
+      // --- テスト用サンプル画像生成 ---
+      function generateTestSample() {
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = 160;
+        tempCanvas.height = 160;
+        const ctx = tempCanvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+
+        // やや暗めで色被りのある背景（オート調節テスト用）
+        ctx.fillStyle = '#1a2536';
+        ctx.fillRect(0, 0, 160, 160);
+        
+        // 斜めジャギーライン
+        ctx.strokeStyle = '#2ea3d8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(10, 150);
+        ctx.lineTo(150, 10);
+        ctx.stroke();
+
+        // 顔の輪郭
+        ctx.fillStyle = '#d8aa6c';
+        ctx.beginPath();
+        ctx.arc(80, 82, 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 肌のノイズ
+        ctx.fillStyle = '#b88652';
+        ctx.fillRect(62, 85, 3, 3);
+        ctx.fillRect(95, 90, 4, 3);
+        ctx.fillRect(75, 102, 3, 2);
+
+        // 髪の毛
+        ctx.fillStyle = '#222226';
+        ctx.beginPath();
+        ctx.arc(80, 72, 45, Math.PI, Math.PI * 2);
+        ctx.fill();
+
+        // 目
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(60, 74, 14, 8);
+        ctx.fillRect(86, 74, 14, 8);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(65, 74, 6, 8);
+        ctx.fillRect(91, 74, 6, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(66, 75, 2, 2);
+        ctx.fillRect(92, 75, 2, 2);
+
+        // 口
+        ctx.fillStyle = '#c82348';
+        ctx.fillRect(72, 100, 16, 4);
+
+        ctx.fillStyle = '#d99b1e';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText('PRO 16X', 48, 145);
+
+        const dataUrl = tempCanvas.toDataURL('image/png');
+        const img = new Image();
+        img.onload = () => {
+          addFilesToBatch([{ name: 'sample_portrait_160px.png', img, thumbUrl: dataUrl }]);
+          showToast('テスト用サンプル画像をキューに追加しました', '✨');
+        };
+        img.src = dataUrl;
+      }
+
+      // --- 複数ファイルの読み込み＆バッチキュー管理 ---
+      async function handleFilesUpload(fileList) {
+        const validFiles = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+        if (validFiles.length === 0) {
+          showToast('有効な画像ファイルを選択してください', '⚠️');
+          return;
+        }
+
+        const loadedItems = [];
+        for (const file of validFiles) {
+          const item = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              const img = new Image();
+              img.onload = () => {
+                // サムネイル生成（軽量化のため64x64に縮小）
+                const tCanvas = document.createElement('canvas');
+                tCanvas.width = 64;
+                tCanvas.height = 64;
+                const tCtx = tCanvas.getContext('2d');
+                const ratio = Math.min(64 / img.width, 64 / img.height);
+                const w = img.width * ratio;
+                const h = img.height * ratio;
+                tCtx.drawImage(img, (64 - w) / 2, (64 - h) / 2, w, h);
+                resolve({
+                  id: Date.now() + Math.random(),
+                  name: file.name,
+                  img,
+                  thumbUrl: tCanvas.toDataURL('image/jpeg', 0.7)
+                });
+              };
+              img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+          });
+          loadedItems.push(item);
+        }
+
+        addFilesToBatch(loadedItems);
+        showToast(`${loadedItems.length}枚の画像を読み込みました`, '✅');
+      }
+
+      function addFilesToBatch(items) {
+        const wasEmpty = state.batchQueue.length === 0;
+        state.batchQueue.push(...items);
+        renderBatchStrip();
+
+        if (wasEmpty && state.batchQueue.length > 0) {
+          selectBatchItem(0, true);
+        }
+      }
+
+      function renderBatchStrip() {
+        const count = state.batchQueue.length;
+        el.batchCount.textContent = count;
+
+        if (count === 0) {
+          el.batchStrip.classList.add('hidden');
+          el.dropZone.classList.remove('hidden');
+          el.canvasContainer.classList.add('hidden');
+          el.btnApply.disabled = true;
+          el.btnDownload.disabled = true;
+          el.btnAutoAdjust.disabled = true;
+          el.btnBatchProcessZip.disabled = true;
+          return;
+        }
+
+        el.batchStrip.classList.remove('hidden');
+        el.btnAutoAdjust.disabled = false;
+        el.btnBatchProcessZip.disabled = false;
+
+        el.batchList.innerHTML = '';
+        state.batchQueue.forEach((item, idx) => {
+          const isActive = idx === state.activeIndex;
+          const div = document.createElement('div');
+          div.className = `relative group shrink-0 w-14 h-14 rounded-lg overflow-hidden border-2 cursor-pointer transition ${isActive ? 'border-sky-400 ring-2 ring-sky-400/30' : 'border-slate-700 hover:border-slate-500 opacity-75 hover:opacity-100'}`;
+          div.title = `${item.name} (${item.img.width}x${item.img.height})`;
+          div.innerHTML = `
+            <img src="${item.thumbUrl}" class="w-full h-full object-cover">
+            <span class="absolute bottom-0 inset-x-0 bg-slate-950/80 text-[9px] text-center text-slate-300 truncate px-0.5">${idx + 1}</span>
+          `;
+          div.addEventListener('click', () => {
+            if (state.activeIndex !== idx && !state.isProcessing) {
+              selectBatchItem(idx, false);
+            }
+          });
+          el.batchList.appendChild(div);
+        });
+      }
+
+      function selectBatchItem(index, autoFit = false) {
+        if (index < 0 || index >= state.batchQueue.length) return;
+        state.activeIndex = index;
+        const item = state.batchQueue[index];
+        state.originalImage = item.img;
+        state.origWidth = item.img.width;
+        state.origHeight = item.img.height;
+
+        el.dropZone.classList.add('hidden');
+        el.canvasContainer.classList.remove('hidden');
+        el.btnApply.disabled = false;
+        el.btnDownload.disabled = false;
+        el.infoOriginal.textContent = `${item.img.width} × ${item.img.height} px`;
+
+        renderBatchStrip();
+        runSinglePreviewPipeline().then(() => {
+          if (autoFit) fitCanvasToViewport();
+        });
+      }
+
+      // --- AIオート調節（ヒストグラム＆エッジ・肌色解析エンジン） ---
+      function analyzeAndAutoAdjust(img, applyColorOnly = false) {
+        // 解析用に軽量サムネイルへ描画（高速解析）
+        const sampleSize = 128;
+        const c = document.createElement('canvas');
+        c.width = sampleSize;
+        c.height = sampleSize;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, sampleSize, sampleSize);
+        const data = ctx.getImageData(0, 0, sampleSize, sampleSize).data;
+
+        let minLuma = 255, maxLuma = 0;
+        let sumR = 0, sumG = 0, sumB = 0;
+        let sumSat = 0;
+        let skinPixels = 0;
+        let sharpTransitions = 0;
+        const totalPixels = sampleSize * sampleSize;
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (luma < minLuma) minLuma = luma;
+          if (luma > maxLuma) maxLuma = luma;
+
+          sumR += r; sumG += g; sumB += b;
+
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+          sumSat += sat;
+
+          // 肌色判定
+          if (r > 95 && g > 40 && b > 20 && r > g && r > b && Math.abs(r - g) > 15) {
+            skinPixels++;
+          }
+
+          // 隣接ピクセルとの急激な輝度差（ジャギー/ドット絵判定）
+          if (i >= 4) {
+            const prevLuma = 0.299 * data[i - 4] + 0.587 * data[i - 3] + 0.114 * data[i - 2];
+            if (Math.abs(luma - prevLuma) > 60) sharpTransitions++;
+          }
+        }
+
+        const avgR = sumR / totalPixels;
+        const avgG = sumG / totalPixels;
+        const avgB = sumB / totalPixels;
+        const avgLuma = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB;
+        const avgSat = sumSat / totalPixels;
+        const dynamicRange = maxLuma - minLuma;
+
+        // 1. カラーパラメータの自動算出
+        // 明るさ補正（目標平均輝度 128 に近づける）
+        let autoBright = Math.round((128 - avgLuma) * 0.45);
+        autoBright = Math.max(-35, Math.min(45, autoBright));
+
+        // コントラスト補正（ダイナミックレンジが狭い場合に引き伸ばす）
+        let autoContrast = dynamicRange < 180 ? Math.round((200 - dynamicRange) * 0.25) : 8;
+        autoContrast = Math.max(0, Math.min(40, autoContrast));
+
+        // 彩度補正（低彩度なら持ち上げ、高彩度なら抑制）
+        let autoSat = avgSat < 0.35 ? Math.round((0.4 - avgSat) * 80) : 5;
+        autoSat = Math.max(-15, Math.min(35, autoSat));
+
+        // ホワイトバランス（色温度・ティントの自動中和）
+        let autoTemp = Math.round((avgB - avgR) * 0.35);
+        autoTemp = Math.max(-30, Math.min(30, autoTemp));
+
+        let autoTint = Math.round((avgG - (avgR + avgB) * 0.5) * 0.35);
+        autoTint = Math.max(-25, Math.min(25, autoTint));
+
+        state.brightness = autoBright;
+        state.contrast = autoContrast;
+        state.saturation = autoSat;
+        state.temp = autoTemp;
+        state.tint = autoTint;
+        state.gamma = avgLuma < 105 ? 112 : 100;
+
+        if (!applyColorOnly) {
+          // 2. 解像度・エッジ特性に応じた画質・顔補正パラメータの自動算出
+          const isLowRes = img.width <= 300 || img.height <= 300;
+          const isHighJaggy = (sharpTransitions / totalPixels) > 0.12;
+          const hasFace = (skinPixels / totalPixels) > 0.08;
+
+          state.antiAlias = isHighJaggy || isLowRes ? 75 : 45;
+          state.sharpness = isLowRes ? 45 : 30;
+          state.denoise = isLowRes ? 25 : 15;
+
+          state.faceEnhance = hasFace;
+          if (hasFace) {
+            state.skinSmooth = 45;
+            state.faceTone = 25;
+            state.eyeClarity = 35;
+          }
+        }
+
+        syncUIWithState();
+      }
+
+      // Stateの値を全スライダー・UI表示に同期
+      function syncUIWithState() {
+        el.antiAlias.value = state.antiAlias;
+        el.valAntiAlias.textContent = `${state.antiAlias}%`;
+        el.sharpness.value = state.sharpness;
+        el.valSharpness.textContent = `${state.sharpness}%`;
+        el.denoise.value = state.denoise;
+        el.valDenoise.textContent = `${state.denoise}%`;
+
+        el.colBrightness.value = state.brightness;
+        el.valBrightness.textContent = state.brightness;
+        el.colContrast.value = state.contrast;
+        el.valContrast.textContent = state.contrast;
+        el.colSaturation.value = state.saturation;
+        el.valSaturation.textContent = state.saturation;
+        el.colTemp.value = state.temp;
+        el.valTemp.textContent = state.temp;
+        el.colTint.value = state.tint;
+        el.valTint.textContent = state.tint;
+        el.colGamma.value = state.gamma;
+        el.valGamma.textContent = (state.gamma / 100).toFixed(2);
+
+        el.faceEnhanceToggle.checked = state.faceEnhance;
+        el.faceControls.style.opacity = state.faceEnhance ? '1' : '0.4';
+        el.faceControls.style.pointerEvents = state.faceEnhance ? 'auto' : 'none';
+        el.skinSmooth.value = state.skinSmooth;
+        el.valSkinSmooth.textContent = `${state.skinSmooth}%`;
+        el.faceTone.value = state.faceTone;
+        el.valFaceTone.textContent = `${state.faceTone}%`;
+        el.eyeClarity.value = state.eyeClarity;
+        el.valEyeClarity.textContent = `${state.eyeClarity}%`;
+      }
+
+      // --- 出力解像度の計算（16x軽量化＆安全上限付き） ---
+      function calculateTargetDimensions(origW, origH) {
+        // ブラウザメモリと計算速度のバランスを最適化した上限値
+        const MAX_DIM = state.engineMode === 'lite' ? 4096 : 6144;
+        let targetW = Math.round(origW * state.scale);
+        let targetH = Math.round(origH * state.scale);
+        let limited = false;
+
+        if (targetW > MAX_DIM || targetH > MAX_DIM) {
+          const ratio = Math.min(MAX_DIM / targetW, MAX_DIM / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+          limited = true;
+        }
+
+        if (limited) {
+          el.scaleWarning.textContent = `⚠️ メモリ保護のため出力最大辺を${MAX_DIM}pxに自動調整しました。`;
+          el.scaleWarning.classList.remove('hidden');
+        } else {
+          el.scaleWarning.classList.add('hidden');
+        }
+
+        return { width: targetW, height: targetH };
+      }
+
+      // --- コア画像処理関数（1枚の画像に対して分割非同期で丁寧に実行） ---
+      async function processSingleImageCore(img, progressPrefix = '') {
+        const origW = img.width;
+        const origH = img.height;
+        const { width: targetW, height: targetH } = calculateTargetDimensions(origW, origH);
+        const isLite = state.engineMode === 'lite';
+
+        updateProgress(`${progressPrefix}ベースキャンバス準備`, 5);
+        await yieldToUI();
+        if (state.cancelRequested) throw new Error('CANCELLED');
+
+        let currentCanvas = document.createElement('canvas');
+        currentCanvas.width = origW;
+        currentCanvas.height = origH;
+        let currentCtx = currentCanvas.getContext('2d', { willReadFrequently: true });
+        currentCtx.drawImage(img, 0, 0);
+
+        // 1. 事前ノイズ除去（元サイズで軽量実行）
+        if (state.denoise > 0 && !isLite) {
+          updateProgress(`${progressPrefix}ブロックノイズ除去中...`, 15);
+          await applyDenoiseChunked(currentCtx, origW, origH, state.denoise / 100);
+          if (state.cancelRequested) throw new Error('CANCELLED');
+        }
+
+        // 2. 段階的アップスケール＆ジャギー除去
+        // 軽量モード時は2xステップではなく最大2段階で拡大し、最終段のみ軽量エッジ補間を行う
+        let stepCount = 0;
+        const totalSteps = Math.max(1, Math.ceil(Math.log2(Math.max(targetW / origW, targetH / origH))));
+
+        while (currentCanvas.width < targetW || currentCanvas.height < targetH) {
+          stepCount++;
+          const factor = isLite ? 4 : 2; // 軽量モードは4xずつ拡大してステップ数を半減
+          const nextW = Math.min(targetW, currentCanvas.width * factor);
+          const nextH = Math.min(targetH, currentCanvas.height * factor);
+
+          const stepPct = 15 + (stepCount / totalSteps) * 40;
+          updateProgress(`${progressPrefix}アップスケール＆ジャギー除去 (${nextW}x${nextH})...`, stepPct);
+          await yieldToUI();
+          if (state.cancelRequested) throw new Error('CANCELLED');
+
+          const stepCanvas = document.createElement('canvas');
+          stepCanvas.width = nextW;
+          stepCanvas.height = nextH;
+          const stepCtx = stepCanvas.getContext('2d', { willReadFrequently: true });
+          stepCtx.imageSmoothingEnabled = true;
+          stepCtx.imageSmoothingQuality = 'high';
+          stepCtx.drawImage(currentCanvas, 0, 0, nextW, nextH);
+
+          // 方向性エッジ平滑化（ジャギー除去）
+          // 軽量モード時は最終段のみ実行し、丁寧モード時は各拡大ステップごとに丁寧に実行
+          const isFinalStep = (nextW === targetW && nextH === targetH);
+          if (state.antiAlias > 0 && (!isLite || isFinalStep)) {
+            await applyEdgeDirectedAntiAliasChunked(stepCtx, nextW, nextH, state.antiAlias / 100, isLite);
+            if (state.cancelRequested) throw new Error('CANCELLED');
+          }
+
+          // メモリ解放促進
+          currentCanvas.width = 0;
+          currentCanvas.height = 0;
+          currentCanvas = stepCanvas;
+        }
+
+        // 3. ピクセル単位の統合フィルタ（カラー調節 + AI顔補正 + スマートシャープ）
+        // 16xの巨大画像でも高速・省メモリになるよう、可能な処理は1回のピクセル走査に統合！
+        const finalCtx = currentCanvas.getContext('2d', { willReadFrequently: true });
+        const imgData = finalCtx.getImageData(0, 0, targetW, targetH);
+
+        // 3-A. AI顔補正（美肌スムージングは周辺サンプリングが必要なため専用パスで分割実行）
+        if (state.faceEnhance && (state.skinSmooth > 0 || state.faceTone > 0 || state.eyeClarity > 0)) {
+          updateProgress(`${progressPrefix}AI顔領域検出＆美肌・瞳補正中...`, 65);
+          await applyPortraitEnhancementChunked(imgData, targetW, targetH, {
+            smooth: state.skinSmooth / 100,
+            tone: state.faceTone / 100,
+            eye: state.eyeClarity / 100
+          }, isLite);
+          if (state.cancelRequested) throw new Error('CANCELLED');
+        }
+
+        // 3-B. カラー調節（LUTルックアップテーブル＋色空間変換による超高速・高精度処理）
+        const hasColorChange = state.brightness !== 0 || state.contrast !== 0 || state.saturation !== 0 || state.temp !== 0 || state.tint !== 0 || state.gamma !== 100;
+        if (hasColorChange) {
+          updateProgress(`${progressPrefix}カラー・トーン精密調節中...`, 80);
+          await applyColorGradingChunked(imgData, targetW, targetH);
+          if (state.cancelRequested) throw new Error('CANCELLED');
+        }
+
+        // 3-C. スマートシャープ（輪郭ディテール復元）
+        if (state.sharpness > 0) {
+          updateProgress(`${progressPrefix}輪郭ディテール復元中...`, 90);
+          await applySmartSharpenChunked(imgData, targetW, targetH, state.sharpness / 100);
+          if (state.cancelRequested) throw new Error('CANCELLED');
+        }
+
+        finalCtx.putImageData(imgData, 0, 0);
+        updateProgress(`${progressPrefix}仕上げ・フォーマット生成中...`, 98);
+        await yieldToUI();
+
+        return currentCanvas;
+      }
+
+      // --- 単体プレビュー実行パイプライン ---
+      async function runSinglePreviewPipeline() {
+        if (!state.originalImage || state.isProcessing) return;
+        state.isProcessing = true;
+        state.cancelRequested = false;
+        el.processingOverlay.classList.remove('hidden');
+        el.processingText.textContent = '高精細アップスケール＆補正を実行中...';
+        el.statusMessage.textContent = '精密演算中...';
+
+        try {
+          const { width: targetW, height: targetH } = calculateTargetDimensions(state.origWidth, state.origHeight);
+          el.infoOutput.textContent = `${targetW} × ${targetH} px`;
+
+          // Beforeキャンバスの更新（ニアレストネイバー比較用）
+          el.canvasOriginal.width = targetW;
+          el.canvasOriginal.height = targetH;
+          const ctxOrig = el.canvasOriginal.getContext('2d');
+          ctxOrig.imageSmoothingEnabled = false;
+          ctxOrig.drawImage(state.originalImage, 0, 0, targetW, targetH);
+
+          // メイン処理実行
+          const resultCanvas = await processSingleImageCore(state.originalImage);
+
+          // Afterキャンバスへ転送
+          el.canvasProcessed.width = targetW;
+          el.canvasProcessed.height = targetH;
+          const ctxProc = el.canvasProcessed.getContext('2d');
+          ctxProc.drawImage(resultCanvas, 0, 0);
+
+          // 出力ファイルBlob生成
+          state.currentBlob = await buildBlobFromCanvas(el.canvasProcessed);
+          el.estimatedSize.textContent = formatBytes(state.currentBlob.size);
+
+          updateSplitView();
+          el.statusMessage.textContent = '処理完了';
+        } catch (err) {
+          if (err.message === 'CANCELLED') {
+            showToast('処理を中断しました', '🛑');
+            el.statusMessage.textContent = '中断されました';
+          } else {
+            console.error(err);
+            showToast('処理中にエラーが発生しました', '❌');
+            el.statusMessage.textContent = 'エラー発生';
+          }
+        } finally {
+          state.isProcessing = false;
+          el.processingOverlay.classList.add('hidden');
+        }
+      }
+
+      // --- バッチ一括処理＆ZIP書き出しパイプライン ---
+      async function runBatchZipPipeline() {
+        if (state.batchQueue.length === 0 || state.isProcessing) return;
+        if (typeof JSZip === 'undefined') {
+          showToast('ZIPライブラリの読み込みに失敗しました', '❌');
+          return;
+        }
+
+        state.isProcessing = true;
+        state.cancelRequested = false;
+        el.processingOverlay.classList.remove('hidden');
+        el.statusMessage.textContent = 'バッチ一括処理中...';
+
+        const zip = new JSZip();
+        const total = state.batchQueue.length;
+        const extMap = {
+          'image/png': 'png',
+          'image/jpeg': 'jpg',
+          'image/webp': 'webp',
+          'image/svg+xml': 'svg'
+        };
+        const ext = extMap[state.format] || 'png';
+        const autoPerImage = el.batchAutoPerImage.checked;
+
+        try {
+          for (let i = 0; i < total; i++) {
+            if (state.cancelRequested) throw new Error('CANCELLED');
+            const item = state.batchQueue[i];
+            el.processingText.textContent = `バッチ処理中 (${i + 1} / ${total} 枚目): ${item.name}`;
+
+            if (autoPerImage) {
+              analyzeAndAutoAdjust(item.img, true);
+            }
+
+            const processedCanvas = await processSingleImageCore(item.img, `[${i + 1}/${total}] `);
+            const blob = await buildBlobFromCanvas(processedCanvas);
+
+            // ファイル名の重複防止＆拡張子変更
+            const baseName = item.name.replace(/\.[^/.]+$/, '');
+            const outName = `${String(i + 1).padStart(2, '0')}_${baseName}_${state.scale}x.${ext}`;
+            zip.file(outName, blob);
+
+            // メモリ解放
+            processedCanvas.width = 0;
+            processedCanvas.height = 0;
+          }
+
+          updateProgress('ZIPアーカイブを圧縮生成中...', 99, 'まもなくダウンロードが開始されます');
+          await yieldToUI();
+
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          const url = URL.createObjectURL(zipBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `ProScale_Batch_${total}files_${Date.now()}.zip`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+
+          showToast(`${total}枚の画像をバッチ処理しZIP保存しました (${formatBytes(zipBlob.size)})`, '🎉');
+          el.statusMessage.textContent = 'バッチ保存完了';
+        } catch (err) {
+          if (err.message === 'CANCELLED') {
+            showToast('バッチ処理を中断しました', '🛑');
+            el.statusMessage.textContent = '中断されました';
+          } else {
+            console.error(err);
+            showToast('バッチ処理中にエラーが発生しました', '❌');
+            el.statusMessage.textContent = 'エラー発生';
+          }
+        } finally {
+          state.isProcessing = false;
+          el.processingOverlay.classList.add('hidden');
+        }
+      }
+
+      // =========================================================================
+      // 分割非同期（チャンク処理）ピクセルアルゴリズム群
+      // 巨大な16x画像でも一定行数ごとにメインスレッドへ制御を返し、軽量・丁寧に動作
+      // =========================================================================
+
+      // 1. ノイズ除去（分割非同期）
+      async function applyDenoiseChunked(ctx, w, h, strength) {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const copy = new Uint8ClampedArray(data);
+        const threshold = 15 + strength * 45;
+        const blend = strength * 0.7;
+        const CHUNK_ROWS = 250;
+
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = (y * w + x) * 4;
+            let rSum = 0, gSum = 0, bSum = 0, weightSum = 0;
+            const r0 = copy[idx], g0 = copy[idx + 1], b0 = copy[idx + 2];
+
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const nIdx = ((y + dy) * w + (x + dx)) * 4;
+                const nr = copy[nIdx], ng = copy[nIdx + 1], nb = copy[nIdx + 2];
+                if (Math.abs(nr - r0) + Math.abs(ng - g0) + Math.abs(nb - b0) < threshold) {
+                  rSum += nr; gSum += ng; bSum += nb;
+                  weightSum++;
+                }
+              }
+            }
+            if (weightSum > 1) {
+              data[idx]     = r0 * (1 - blend) + (rSum / weightSum) * blend;
+              data[idx + 1] = g0 * (1 - blend) + (gSum / weightSum) * blend;
+              data[idx + 2] = b0 * (1 - blend) + (bSum / weightSum) * blend;
+            }
+          }
+          if (y % CHUNK_ROWS === 0) {
+            await yieldToUI();
+            if (state.cancelRequested) return;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      // 2. ジャギー除去（FXAA風 方向性エッジ平滑化・分割非同期）
+      async function applyEdgeDirectedAntiAliasChunked(ctx, w, h, strength, isLite) {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        const copy = new Uint8ClampedArray(data);
+        const CHUNK_ROWS = isLite ? 600 : 300;
+        const rowStride = w * 4;
+
+        for (let y = 1; y < h - 1; y++) {
+          const rowOffset = y * rowStride;
+          for (let x = 1; x < w - 1; x++) {
+            const idx = rowOffset + x * 4;
+            const idxN = idx - rowStride;
+            const idxS = idx + rowStride;
+            const idxW = idx - 4;
+            const idxE = idx + 4;
+
+            // 高速輝度近似 (R*2 + G*5 + B) >> 3
+            const lM = (copy[idx] * 2 + copy[idx + 1] * 5 + copy[idx + 2]) >> 3;
+            const lN = (copy[idxN] * 2 + copy[idxN + 1] * 5 + copy[idxN + 2]) >> 3;
+            const lS = (copy[idxS] * 2 + copy[idxS + 1] * 5 + copy[idxS + 2]) >> 3;
+            const lW = (copy[idxW] * 2 + copy[idxW + 1] * 5 + copy[idxW + 2]) >> 3;
+            const lE = (copy[idxE] * 2 + copy[idxE + 1] * 5 + copy[idxE + 2]) >> 3;
+
+            const maxL = Math.max(lM, lN, lS, lW, lE);
+            const minL = Math.min(lM, lN, lS, lW, lE);
+            const contrast = maxL - minL;
+
+            if (contrast > 20) {
+              const gradH = Math.abs((lW + lE) - 2 * lM);
+              const gradV = Math.abs((lN + lS) - 2 * lM);
+
+              const t1 = gradH < gradV ? idxW : idxN;
+              const t2 = gradH < gradV ? idxE : idxS;
+
+              const blend = Math.min(0.68, (contrast / 255) * strength * 0.88);
+              const invBlend = 1 - blend;
+
+              data[idx]     = copy[idx] * invBlend + ((copy[t1] + copy[t2]) * 0.5) * blend;
+              data[idx + 1] = copy[idx + 1] * invBlend + ((copy[t1 + 1] + copy[t2 + 1]) * 0.5) * blend;
+              data[idx + 2] = copy[idx + 2] * invBlend + ((copy[t1 + 2] + copy[t2 + 2]) * 0.5) * blend;
+            }
+          }
+          if (y % CHUNK_ROWS === 0) {
+            await yieldToUI();
+            if (state.cancelRequested) return;
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      // 3. AI顔補正（肌色検出＋軽量化サンプリング美肌＋瞳強調・分割非同期）
+      async function applyPortraitEnhancementChunked(imgData, w, h, opts, isLite) {
+        const data = imgData.data;
+        const copy = new Uint8ClampedArray(data);
+        const CHUNK_ROWS = 200;
+
+        // 肌色判定インライン関数
+        const getSkinProb = (r, g, b) => {
+          if (r <= 95 || g <= 40 || b <= 20 || r <= g || r <= b || (r - g) <= 15) return 0;
+          const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+          const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+          if (cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173) {
+            const dist = Math.hypot((cb - 102) / 25, (cr - 153) / 20);
+            return Math.max(0, 1 - dist * 0.6);
+          }
+          return 0;
+        };
+
+        // 16xなど高解像度時はサンプリング間隔(step)を最適化してO(1)に近い計算量に軽量化
+        const maxRadius = isLite ? 4 : 8;
+        const radius = Math.min(maxRadius, Math.max(2, Math.round(Math.min(w, h) * 0.006)));
+        const step = Math.max(1, Math.floor(radius / 2));
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = copy[idx], g = copy[idx + 1], b = copy[idx + 2];
+            const skinProb = getSkinProb(r, g, b);
+
+            if (skinProb > 0.1) {
+              let nr = r, ng = g, nb = b;
+              if (opts.smooth > 0) {
+                let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+                for (let dy = -radius; dy <= radius; dy += step) {
+                  const ny = y + dy;
+                  if (ny < 0 || ny >= h) continue;
+                  for (let dx = -radius; dx <= radius; dx += step) {
+                    const nx = x + dx;
+                    if (nx < 0 || nx >= w) continue;
+                    const nIdx = (ny * w + nx) * 4;
+                    const cr = copy[nIdx], cg = copy[nIdx + 1], cb = copy[nIdx + 2];
+                    if (Math.abs(cr - r) + Math.abs(cg - g) + Math.abs(cb - b) < 55) {
+                      rSum += cr; gSum += cg; bSum += cb;
+                      wSum++;
+                    }
+                  }
+                }
+                if (wSum > 0) {
+                  const sFactor = opts.smooth * skinProb * 0.75;
+                  nr = r * (1 - sFactor) + (rSum / wSum) * sFactor;
+                  ng = g * (1 - sFactor) + (gSum / wSum) * sFactor;
+                  nb = b * (1 - sFactor) + (bSum / wSum) * sFactor;
+                }
+              }
+
+              if (opts.tone > 0) {
+                const tFactor = opts.tone * skinProb;
+                nr = Math.min(255, nr + 14 * tFactor);
+                ng = Math.min(255, ng + 9 * tFactor);
+                nb = Math.min(255, nb + 11 * tFactor);
+              }
+
+              data[idx] = nr;
+              data[idx + 1] = ng;
+              data[idx + 2] = nb;
+            } else if (opts.eye > 0 && x > 4 && x < w - 4 && y > 4 && y < h - 4) {
+              const luma = r * 0.299 + g * 0.587 + b * 0.114;
+              if (luma < 65 || luma > 225) {
+                const nearIdx = ((y - 4) * w + x) * 4;
+                if (getSkinProb(copy[nearIdx], copy[nearIdx + 1], copy[nearIdx + 2]) > 0.2) {
+                  const eFactor = opts.eye * 0.35;
+                  if (luma < 65) {
+                    data[idx] = Math.max(0, r * (1 - eFactor));
+                    data[idx + 1] = Math.max(0, g * (1 - eFactor));
+                    data[idx + 2] = Math.max(0, b * (1 - eFactor));
+                  } else {
+                    data[idx] = Math.min(255, r + (255 - r) * eFactor);
+                    data[idx + 1] = Math.min(255, g + (255 - g) * eFactor);
+                    data[idx + 2] = Math.min(255, b + (255 - b) * eFactor);
+                  }
+                }
+              }
+            }
+          }
+          if (y % CHUNK_ROWS === 0) {
+            await yieldToUI();
+            if (state.cancelRequested) return;
+          }
+        }
+      }
+
+      // 4. カラー・トーン精密調節（LUT事前計算＋彩度変換・分割非同期）
+      async function applyColorGradingChunked(imgData, w, h) {
+        const data = imgData.data;
+        const CHUNK_PIXELS = w * 400; // 400行ごとにイールド
+
+        // R, G, B それぞれの256段階ルックアップテーブル（LUT）を事前生成して超高速化
+        const lutR = new Uint8ClampedArray(256);
+        const lutG = new Uint8ClampedArray(256);
+        const lutB = new Uint8ClampedArray(256);
+
+        const brightOffset = state.brightness * 1.28;
+        const contrastFactor = (259 * (state.contrast + 255)) / (255 * (259 - state.contrast));
+        const gammaInv = 1 / (state.gamma / 100);
+        const tempShift = state.temp * 0.6;
+        const tintShift = state.tint * 0.5;
+        const satMult = 1 + (state.saturation / 100);
+
+        for (let i = 0; i < 256; i++) {
+          // 1. ガンマ補正
+          let v = 255 * Math.pow(i / 255, gammaInv);
+          // 2. 明るさ
+          v += brightOffset;
+          // 3. コントラスト
+          v = contrastFactor * (v - 128) + 128;
+
+          // チャンネル別ホワイトバランス（色温度＆ティント）
+          lutR[i] = v + tempShift + tintShift * 0.5;
+          lutG[i] = v - tintShift;
+          lutB[i] = v - tempShift + tintShift * 0.5;
+        }
+
+        const totalLen = data.length;
+        for (let p = 0; p < totalLen; p += 4) {
+          let r = lutR[data[p]];
+          let g = lutG[data[p + 1]];
+          let b = lutB[data[p + 2]];
+
+          // 4. 彩度調整（輝度保存型彩度ブレンド）
+          if (state.saturation !== 0) {
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = luma + (r - luma) * satMult;
+            g = luma + (g - luma) * satMult;
+            b = luma + (b - luma) * satMult;
+          }
+
+          data[p] = r;
+          data[p + 1] = g;
+          data[p + 2] = b;
+
+          if (p > 0 && p % (CHUNK_PIXELS * 4) === 0) {
+            await yieldToUI();
+            if (state.cancelRequested) return;
+          }
+        }
+      }
+
+      // 5. スマートシャープ（分割非同期）
+      async function applySmartSharpenChunked(imgData, w, h, strength) {
+        const data = imgData.data;
+        const copy = new Uint8ClampedArray(data);
+        const amount = strength * 0.8;
+        const CHUNK_ROWS = 350;
+        const rowStride = w * 4;
+
+        for (let y = 1; y < h - 1; y++) {
+          const rowOffset = y * rowStride;
+          for (let x = 1; x < w - 1; x++) {
+            const idx = rowOffset + x * 4;
+            const idxN = idx - rowStride;
+            const idxS = idx + rowStride;
+            const idxW = idx - 4;
+            const idxE = idx + 4;
+
+            for (let c = 0; c < 3; c++) {
+              const val = copy[idx + c];
+              const neighbors = (copy[idxN + c] + copy[idxS + c] + copy[idxW + c] + copy[idxE + c]) * 0.25;
+              const diff = val - neighbors;
+              if (Math.abs(diff) > 4) {
+                data[idx + c] = val + diff * amount;
+              }
+            }
+          }
+          if (y % CHUNK_ROWS === 0) {
+            await yieldToUI();
+            if (state.cancelRequested) return;
+          }
+        }
+      }
+
+      // --- SVGベクター変換（ランレングス圧縮パス生成） ---
+      function convertCanvasToSVG(canvas, numColors) {
+        const maxTraceW = 480;
+        const scaleRatio = canvas.width > maxTraceW ? maxTraceW / canvas.width : 1;
+        const tw = Math.max(1, Math.round(canvas.width * scaleRatio));
+        const th = Math.max(1, Math.round(canvas.height * scaleRatio));
+
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = tw;
+        tempCanvas.height = th;
+        const ctx = tempCanvas.getContext('2d');
+        ctx.drawImage(canvas, 0, 0, tw, th);
+        const data = ctx.getImageData(0, 0, tw, th).data;
+
+        const levels = Math.max(2, Math.round(Math.cbrt(numColors)));
+        const step = 255 / (levels - 1);
+        const quantize = (v) => Math.round(Math.round(v / step) * step);
+
+        const colorPaths = new Map();
+        const invScale = 1 / scaleRatio;
+
+        for (let y = 0; y < th; y++) {
+          let runColor = null;
+          let runStart = 0;
+
+          for (let x = 0; x <= tw; x++) {
+            let hex = null;
+            if (x < tw) {
+              const idx = (y * tw + x) * 4;
+              if (data[idx + 3] > 128) {
+                hex = `rgb(${quantize(data[idx])},${quantize(data[idx + 1])},${quantize(data[idx + 2])})`;
+              }
+            }
+
+            if (hex !== runColor) {
+              if (runColor !== null) {
+                const runLen = x - runStart;
+                const rx = (runStart * invScale).toFixed(2);
+                const ry = (y * invScale).toFixed(2);
+                const rw = (runLen * invScale + 0.05).toFixed(2);
+                const rh = (invScale + 0.05).toFixed(2);
+                
+                if (!colorPaths.has(runColor)) colorPaths.set(runColor, []);
+                colorPaths.get(runColor).push(`M${rx} ${ry}h${rw}v${rh}h-${rw}z`);
+              }
+              runColor = hex;
+              runStart = x;
+            }
+          }
+        }
+
+        let svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvas.width} ${canvas.height}" width="${canvas.width}" height="${canvas.height}" shape-rendering="geometricPrecision">\n`;
+        for (const [color, paths] of colorPaths.entries()) {
+          svgContent += `  <path fill="${color}" d="${paths.join('')}"/>\n`;
+        }
+        svgContent += `</svg>`;
+
+        return new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+      }
+
+      // --- 出力Blob生成＆目標ファイルサイズ二分探索 ---
+      async function buildBlobFromCanvas(canvas) {
+        const fmt = state.format;
+        if (fmt === 'image/svg+xml') {
+          return convertCanvasToSVG(canvas, state.svgColors);
+        }
+
+        const getBlob = (targetCanvas, mime, quality) => new Promise(resolve => {
+          targetCanvas.toBlob(blob => resolve(blob), mime, quality);
+        });
+
+        if (!state.enableTargetSize) {
+          return await getBlob(canvas, fmt, 0.92);
+        }
+
+        const multiplier = state.targetSizeUnit === 'MB' ? 1024 * 1024 : 1024;
+        const targetBytes = state.targetSizeValue * multiplier;
+
+        if (fmt === 'image/jpeg' || fmt === 'image/webp') {
+          const maxBlob = await getBlob(canvas, fmt, 1.0);
+          if (maxBlob.size <= targetBytes) return maxBlob;
+
+          let minQ = 0.05, maxQ = 1.0;
+          let bestBlob = await getBlob(canvas, fmt, 0.75);
+
+          for (let i = 0; i < 6; i++) {
+            const midQ = (minQ + maxQ) / 2;
+            const testBlob = await getBlob(canvas, fmt, midQ);
+            if (testBlob.size <= targetBytes) {
+              bestBlob = testBlob;
+              minQ = midQ;
+            } else {
+              maxQ = midQ;
+            }
+          }
+          return bestBlob;
+        } else {
+          // PNG目標サイズ最適化
+          let blob = await getBlob(canvas, 'image/png');
+          if (blob.size <= targetBytes) return blob;
+
+          let scaleFactor = 0.9;
+          let colorLevels = 64;
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const tempC = document.createElement('canvas');
+            tempC.width = Math.max(16, Math.round(canvas.width * scaleFactor));
+            tempC.height = Math.max(16, Math.round(canvas.height * scaleFactor));
+            const tCtx = tempC.getContext('2d');
+            tCtx.drawImage(canvas, 0, 0, tempC.width, tempC.height);
+
+            const imgD = tCtx.getImageData(0, 0, tempC.width, tempC.height);
+            const d = imgD.data;
+            const step = 255 / colorLevels;
+            for (let p = 0; p < d.length; p += 4) {
+              d[p]     = Math.round(d[p] / step) * step;
+              d[p + 1] = Math.round(d[p + 1] / step) * step;
+              d[p + 2] = Math.round(d[p + 2] / step) * step;
+            }
+            tCtx.putImageData(imgD, 0, 0);
+
+            blob = await getBlob(tempC, 'image/png');
+            if (blob.size <= targetBytes) break;
+            scaleFactor *= 0.78;
+            colorLevels = Math.max(8, Math.floor(colorLevels * 0.7));
+          }
+          return blob;
+        }
+      }
+
+      // --- ビューポート（ズーム・パン・比較スライダー）制御 ---
+      function updateTransform() {
+        el.canvasContainer.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+        el.zoomLevel.textContent = `${Math.round(state.zoom * 100)}%`;
+      }
+
+      function fitCanvasToViewport() {
+        if (!el.canvasProcessed.width) return;
+        const vpRect = el.viewport.getBoundingClientRect();
+        const pad = 48;
+        const scaleX = (vpRect.width - pad) / el.canvasProcessed.width;
+        const scaleY = (vpRect.height - pad) / el.canvasProcessed.height;
+        state.zoom = Math.min(scaleX, scaleY, 1.5);
+        if (state.zoom < 0.05) state.zoom = 0.05;
+        state.panX = 0;
+        state.panY = 0;
+        updateTransform();
+      }
+
+      function updateSplitView() {
+        const pct = (state.splitRatio * 100).toFixed(2) + '%';
+        el.beforeWrapper.style.width = pct;
+        el.splitSlider.style.left = pct;
+      }
+
+      function handleSplitMove(clientX) {
+        const rect = el.canvasContainer.getBoundingClientRect();
+        let ratio = (clientX - rect.left) / rect.width;
+        ratio = Math.max(0, Math.min(1, ratio));
+        state.splitRatio = ratio;
+        updateSplitView();
+      }
+
+      el.splitSlider.addEventListener('mousedown', (e) => { e.stopPropagation(); state.isSplitting = true; });
+      el.splitSlider.addEventListener('touchstart', (e) => { e.stopPropagation(); state.isSplitting = true; }, { passive: true });
+
+      window.addEventListener('mousemove', (e) => {
+        if (state.isSplitting) handleSplitMove(e.clientX);
+        else if (state.isDragging) {
+          state.panX = e.clientX - state.dragStartX;
+          state.panY = e.clientY - state.dragStartY;
+          updateTransform();
+        }
+      });
+
+      window.addEventListener('touchmove', (e) => {
+        if (state.isSplitting && e.touches.length > 0) handleSplitMove(e.touches[0].clientX);
+        else if (state.isDragging && e.touches.length === 1) {
+          state.panX = e.touches[0].clientX - state.dragStartX;
+          state.panY = e.touches[0].clientY - state.dragStartY;
+          updateTransform();
+        }
+      }, { passive: true });
+
+      window.addEventListener('mouseup', () => { state.isSplitting = false; state.isDragging = false; });
+      window.addEventListener('touchend', () => { state.isSplitting = false; state.isDragging = false; });
+
+      el.viewport.addEventListener('mousedown', (e) => {
+        if (e.target === el.dropZone || el.dropZone.contains(e.target)) return;
+        state.isDragging = true;
+        state.dragStartX = e.clientX - state.panX;
+        state.dragStartY = e.clientY - state.panY;
+      });
+
+      el.viewport.addEventListener('touchstart', (e) => {
+        if (e.target === el.dropZone || el.dropZone.contains(e.target)) return;
+        if (e.touches.length === 1) {
+          state.isDragging = true;
+          state.dragStartX = e.touches[0].clientX - state.panX;
+          state.dragStartY = e.touches[0].clientY - state.panY;
+        }
+      }, { passive: true });
+
+      el.viewport.addEventListener('wheel', (e) => {
+        if (!state.originalImage) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 1.15 : 0.85;
+        state.zoom = Math.max(0.05, Math.min(16, state.zoom * delta));
+        updateTransform();
+      }, { passive: false });
+
+      el.btnZoomIn.addEventListener('click', () => { state.zoom = Math.min(16, state.zoom * 1.25); updateTransform(); });
+      el.btnZoomOut.addEventListener('click', () => { state.zoom = Math.max(0.05, state.zoom * 0.8); updateTransform(); });
+      el.btnZoomFit.addEventListener('click', fitCanvasToViewport);
+
+      // --- イベントバインディング ---
+      el.fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) handleFilesUpload(e.target.files);
+        e.target.value = '';
+      });
+      el.batchAddInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) handleFilesUpload(e.target.files);
+        e.target.value = '';
+      });
+
+      el.dropZone.addEventListener('click', () => el.fileInput.click());
+      el.viewport.addEventListener('dragover', (e) => { e.preventDefault(); el.dropZone.classList.add('border-sky-400', 'bg-slate-800/80'); });
+      el.viewport.addEventListener('dragleave', () => { el.dropZone.classList.remove('border-sky-400', 'bg-slate-800/80'); });
+      el.viewport.addEventListener('drop', (e) => {
+        e.preventDefault();
+        el.dropZone.classList.remove('border-sky-400', 'bg-slate-800/80');
+        if (e.dataTransfer.files.length > 0) handleFilesUpload(e.dataTransfer.files);
+      });
+
+      el.btnSample.addEventListener('click', generateTestSample);
+
+      el.btnClearBatch.addEventListener('click', () => {
+        state.batchQueue = [];
+        state.activeIndex = -1;
+        state.originalImage = null;
+        renderBatchStrip();
+        showToast('バッチキューをクリアしました', '🗑️');
+      });
+
+      el.btnCancelProcess.addEventListener('click', () => {
+        state.cancelRequested = true;
+      });
+
+      // AIオート調節ボタン
+      el.btnAutoAdjust.addEventListener('click', () => {
+        if (!state.originalImage || state.isProcessing) return;
+        analyzeAndAutoAdjust(state.originalImage, false);
+        showToast('AI解析により色調・エッジ・顔補正を自動最適化しました', '✨');
+        runSinglePreviewPipeline();
+      });
+
+      el.btnAutoColorOnly.addEventListener('click', () => {
+        if (!state.originalImage || state.isProcessing) return;
+        analyzeAndAutoAdjust(state.originalImage, true);
+        showToast('ヒストグラム解析に基づきカラーバランスを自動補正しました', '🎨');
+        runSinglePreviewPipeline();
+      });
+
+      el.btnResetColor.addEventListener('click', () => {
+        state.brightness = 0;
+        state.contrast = 0;
+        state.saturation = 0;
+        state.temp = 0;
+        state.tint = 0;
+        state.gamma = 100;
+        syncUIWithState();
+        if (state.originalImage && !state.isProcessing) runSinglePreviewPipeline();
+      });
+
+      // 倍率ボタン
+      el.scaleBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          el.scaleBtns.forEach(b => {
+            b.className = 'scale-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+            if (b.dataset.scale === '16') b.classList.add('text-amber-400');
+          });
+          btn.className = 'scale-btn py-1.5 text-xs font-bold rounded bg-sky-600 text-white border border-sky-400 shadow-sm shadow-sky-500/30 transition';
+          state.scale = parseInt(btn.dataset.scale, 10);
+          el.scaleBadge.textContent = `${state.scale}x`;
+          if (state.originalImage && !state.isProcessing) runSinglePreviewPipeline();
+        });
+      });
+
+      // エンジンモード切替（丁寧・高精細 vs 超軽量・高速）
+      el.modeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          el.modeBtns.forEach(b => {
+            b.className = 'mode-btn py-1.5 px-2 text-[11px] font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition text-center';
+          });
+          btn.className = 'mode-btn py-1.5 px-2 text-[11px] font-bold rounded bg-indigo-600 text-white border border-indigo-400 transition text-center';
+          state.engineMode = btn.dataset.mode;
+
+          if (state.engineMode === 'precision') {
+            el.engineModeDesc.textContent = '※「丁寧・高精細」は16x等の超高解像度でも画面が固まらないよう、小ブロック単位に分割して丁寧にピクセル補間とジャギー除去を行います。';
+          } else {
+            el.engineModeDesc.textContent = '※「超軽量・高速」はステップ数を間引き、上限解像度を4096pxに抑えることで16xや大量バッチ処理でも軽快に動作します。';
+          }
+          if (state.originalImage && !state.isProcessing) runSinglePreviewPipeline();
+        });
+      });
+
+      // スライダー連動ヘルパー
+      const bindSlider = (input, label, key, formatter = (v) => `${v}%`) => {
+        input.addEventListener('input', () => {
+          state[key] = parseInt(input.value, 10);
+          label.textContent = formatter(state[key]);
+        });
+        input.addEventListener('change', () => {
+          if (state.originalImage && !state.isProcessing) runSinglePreviewPipeline();
+        });
+      };
+
+      bindSlider(el.antiAlias, el.valAntiAlias, 'antiAlias');
+      bindSlider(el.sharpness, el.valSharpness, 'sharpness');
+      bindSlider(el.denoise, el.valDenoise, 'denoise');
+
+      bindSlider(el.colBrightness, el.valBrightness, 'brightness', v => v);
+      bindSlider(el.colContrast, el.valContrast, 'contrast', v => v);
+      bindSlider(el.colSaturation, el.valSaturation, 'saturation', v => v);
+      bindSlider(el.colTemp, el.valTemp, 'temp', v => v);
+      bindSlider(el.colTint, el.valTint, 'tint', v => v);
+      bindSlider(el.colGamma, el.valGamma, 'gamma', v => (v / 100).toFixed(2));
+
+      bindSlider(el.skinSmooth, el.valSkinSmooth, 'skinSmooth');
+      bindSlider(el.faceTone, el.valFaceTone, 'faceTone');
+      bindSlider(el.eyeClarity, el.valEyeClarity, 'eyeClarity');
+      bindSlider(el.svgColors, el.valSvgColors, 'svgColors', v => `${v}色`);
+
+      el.faceEnhanceToggle.addEventListener('change', () => {
+        state.faceEnhance = el.faceEnhanceToggle.checked;
+        el.faceControls.style.opacity = state.faceEnhance ? '1' : '0.4';
+        el.faceControls.style.pointerEvents = state.faceEnhance ? 'auto' : 'none';
+        if (state.originalImage && !state.isProcessing) runSinglePreviewPipeline();
+      });
+
+      // フォーマット選択
+      el.fmtBtns.forEach(btn => {
+        btn.addEventListener('click', async () => {
+          el.fmtBtns.forEach(b => {
+            b.className = 'fmt-btn py-1.5 text-xs font-bold rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+            if (b.dataset.fmt === 'image/svg+xml') b.classList.add('text-emerald-400');
+          });
+          btn.className = 'fmt-btn py-1.5 text-xs font-bold rounded bg-indigo-600 text-white border border-indigo-400 transition';
+          state.format = btn.dataset.fmt;
+
+          if (state.format === 'image/svg+xml') {
+            el.svgOptions.classList.remove('hidden');
+            el.sizeLimitBox.classList.add('hidden');
+          } else {
+            el.svgOptions.classList.add('hidden');
+            el.sizeLimitBox.classList.remove('hidden');
+            el.pngSizeNote.classList.toggle('hidden', !(state.format === 'image/png' && state.enableTargetSize));
+          }
+
+          if (state.originalImage && !state.isProcessing) {
+            state.currentBlob = await buildBlobFromCanvas(el.canvasProcessed);
+            el.estimatedSize.textContent = formatBytes(state.currentBlob.size);
+          }
+        });
+      });
+
+      el.enableTargetSize.addEventListener('change', async () => {
+        state.enableTargetSize = el.enableTargetSize.checked;
+        el.targetSizeInputs.classList.toggle('hidden', !state.enableTargetSize);
+        el.pngSizeNote.classList.toggle('hidden', !(state.format === 'image/png' && state.enableTargetSize));
+        if (state.originalImage && !state.isProcessing) {
+          state.currentBlob = await buildBlobFromCanvas(el.canvasProcessed);
+          el.estimatedSize.textContent = formatBytes(state.currentBlob.size);
+        }
+      });
+
+      el.targetSizeValue.addEventListener('change', async () => {
+        state.targetSizeValue = Math.max(10, parseInt(el.targetSizeValue.value, 10) || 500);
+        if (state.originalImage && !state.isProcessing) {
+          state.currentBlob = await buildBlobFromCanvas(el.canvasProcessed);
+          el.estimatedSize.textContent = formatBytes(state.currentBlob.size);
+        }
+      });
+
+      el.targetSizeUnit.addEventListener('change', async () => {
+        state.targetSizeUnit = el.targetSizeUnit.value;
+        if (state.originalImage && !state.isProcessing) {
+          state.currentBlob = await buildBlobFromCanvas(el.canvasProcessed);
+          el.estimatedSize.textContent = formatBytes(state.currentBlob.size);
+        }
+      });
+
+      el.btnApply.addEventListener('click', () => {
+        if (state.originalImage && !state.isProcessing) runSinglePreviewPipeline();
+      });
+
+      el.btnDownload.addEventListener('click', () => {
+        if (!state.currentBlob) return;
+        const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+        const ext = extMap[state.format] || 'png';
+        const url = URL.createObjectURL(state.currentBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        const activeItem = state.batchQueue[state.activeIndex];
+        const baseName = activeItem ? activeItem.name.replace(/\.[^/.]+$/, '') : 'proscale';
+        a.download = `${baseName}_${state.scale}x.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`${ext.toUpperCase()} ファイルを保存しました (${formatBytes(state.currentBlob.size)})`, '🎉');
+      });
+
+      el.btnBatchProcessZip.addEventListener('click', runBatchZipPipeline);
+
+    })();
+  </script>
+</body>
+</html>
+</body>
+</html>
